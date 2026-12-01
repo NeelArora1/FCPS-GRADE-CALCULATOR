@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FCPS Weighted Grade Calculator</title>
+  <meta name="description" content="Calculate your final grade after a final exam, or what you need on upcoming assignments to hit a target FCPS letter grade." />
+  <style>
+    /* =========================================================
+       Design tokens (light + dark)
+       ========================================================= */
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1b2333;
+      --muted: #5d6b82;
+      --border: #d9dfeb;
+      --accent: #2556d6;
+      --accent-soft: #e7eeff;
+      --on-accent: #ffffff;
+      --error: #c62828;
+      --radius: 14px;
+
+      /* Letter-grade colors: background + foreground */
+      --grade-a-bg: #e3f6e8;  --grade-a-fg: #1b7a35;
+      --grade-b-bg: #e4edff;  --grade-b-fg: #1f4fc4;
+      --grade-c-bg: #fff6d6;  --grade-c-fg: #8a6a00;
+      --grade-d-bg: #ffead6;  --grade-d-fg: #b45309;
+      --grade-f-bg: #fde4e4;  --grade-f-fg: #c62828;
+      --grade-none-bg: #eef1f6; --grade-none-fg: #5d6b82;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #11151d; --card: #1a202b; --text: #e8ecf3; --muted: #9aa6ba;
+        --border: #2e3646; --accent: #7aa2ff; --accent-soft: #233154;
+        --on-accent: #0d1320; --error: #ff8a80;
+        --grade-a-bg: #15331f;  --grade-a-fg: #6fdc8c;
+        --grade-b-bg: #172a4d;  --grade-b-fg: #8fb2ff;
+        --grade-c-bg: #3a3112;  --grade-c-fg: #f5d060;
+        --grade-d-bg: #3d2614;  --grade-d-fg: #ffad66;
+        --grade-f-bg: #401a1a;  --grade-f-fg: #ff8a80;
+        --grade-none-bg: #232a37; --grade-none-fg: #9aa6ba;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #11151d; --card: #1a202b; --text: #e8ecf3; --muted: #9aa6ba;
+      --border: #2e3646; --accent: #7aa2ff; --accent-soft: #233154;
+      --on-accent: #0d1320; --error: #ff8a80;
+      --grade-a-bg: #15331f;  --grade-a-fg: #6fdc8c;
+      --grade-b-bg: #172a4d;  --grade-b-fg: #8fb2ff;
+      --grade-c-bg: #3a3112;  --grade-c-fg: #f5d060;
+      --grade-d-bg: #3d2614;  --grade-d-fg: #ffad66;
+      --grade-f-bg: #401a1a;  --grade-f-fg: #ff8a80;
+      --grade-none-bg: #232a37; --grade-none-fg: #9aa6ba;
+    }
+
+    /* =========================================================
+       Base layout
+       ========================================================= */
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    main { max-width: 600px; margin: 0 auto; padding: 24px 16px 32px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+    .subtitle { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
+    .hint { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card[hidden] { display: none; }
+    .card h2 { font-size: 1rem; margin: 0 0 12px; }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .card-head .count { color: var(--muted); font-size: 0.85rem; }
+
+    /* ---------- Tabs ---------- */
+    .tabs {
+      display: flex; gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 4px;
+      margin-bottom: 16px;
+    }
+    .tab {
+      flex: 1; border: 0; background: transparent; color: var(--muted);
+      font: inherit; font-weight: 600; font-size: 0.9rem; line-height: 1.2;
+      padding: 10px 8px; border-radius: 12px; cursor: pointer;
+    }
+    .tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+    .panel[hidden] { display: none; }
+
+    /* ---------- Form fields ---------- */
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
+
+    .field label, .label-sm {
+      display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      font: inherit;
+      font-size: 1rem;            /* ≥16px prevents iOS zoom-on-focus */
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+    .input-wrap { position: relative; }
+    .input-wrap input { padding-right: 32px; font-size: 1.1rem; }
+    .input-wrap::after {
+      content: "%"; position: absolute; right: 12px; top: 50%;
+      transform: translateY(-50%); color: var(--muted); pointer-events: none;
+    }
+    .invalid input, input.invalid { border-color: var(--error); }
+    .error { color: var(--error); font-size: 0.8rem; min-height: 1.1em; margin: 4px 0 0; }
+
+    .btn {
+      font: inherit; font-size: 0.9rem; font-weight: 600;
+      border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+      border-radius: 10px; padding: 9px 14px; cursor: pointer;
+    }
+    .btn:hover { filter: brightness(0.97); }
+    .btn.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* ---------- Assignment rows ---------- */
+    .rows { display: flex; flex-direction: column; gap: 10px; }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(122px, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+      grid-template-areas: "name name name del" "cat earned possible del";
+      gap: 6px 8px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .row.upcoming { grid-template-columns: 1fr 1fr auto; grid-template-areas: "name name del" "cat possible del" "need need need"; }
+    .row .r-name { grid-area: name; }
+    .row .r-cat { grid-area: cat; }
+    .row .r-earned { grid-area: earned; }
+    .row .r-possible { grid-area: possible; }
+    .row .r-del { grid-area: del; align-self: center; }
+    .row .r-need { grid-area: need; font-size: 0.88rem; font-weight: 600; }
+    .row .r-need:empty { display: none; }
+    .row input, .row select { padding: 8px 10px; }
+    .row small { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 2px; }
+    .del {
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 1.3rem; line-height: 1; padding: 8px; cursor: pointer; border-radius: 8px;
+    }
+    .del:hover { color: var(--error); background: var(--grade-f-bg); }
+    .empty-note { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 8px; margin: 0; }
+    .import-msg { font-size: 0.85rem; margin: 10px 0 0; }
+    .import-msg:empty { display: none; }
+    .import-msg.bad { color: var(--error); }
+    code { font-size: 0.85em; background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+
+    /* ---------- Result display ---------- */
+    .result {
+      border-radius: var(--radius);
+      padding: 22px 18px;
+      text-align: center;
+      background: var(--grade-none-bg);
+      color: var(--grade-none-fg);
+      transition: background 0.2s, color 0.2s;
+      margin-bottom: 16px;
+    }
+    .result .label { font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85; }
+    .result .big { font-size: 3rem; font-weight: 800; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+    .result .letter { font-size: 1.5rem; font-weight: 700; }
+    .result .letter:empty { display: none; }
+    .result .detail { font-size: 0.92rem; margin-top: 10px; }
+    .result.grade-A { background: var(--grade-a-bg); color: var(--grade-a-fg); }
+    .result.grade-B { background: var(--grade-b-bg); color: var(--grade-b-fg); }
+    .result.grade-C { background: var(--grade-c-bg); color: var(--grade-c-fg); }
+    .result.grade-D { background: var(--grade-d-bg); color: var(--grade-d-fg); }
+    .result.grade-F { background: var(--grade-f-bg); color: var(--grade-f-fg); }
+
+    /* ---------- Tables ---------- */
+    details summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td.muted { color: var(--muted); }
+
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 8px 16px 24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>FCPS Weighted Grade Calculator</h1>
+    <p class="subtitle">Work out your final grade, or what you need on upcoming work to hit your goal.</p>
+
+    <!-- ===================== Tabs ===================== -->
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-final" aria-controls="panel-final" aria-selected="true">Final Grade Calculator</button>
+      <button class="tab" role="tab" id="tab-current" aria-controls="panel-current" aria-selected="false">Current Grade Calculator</button>
+    </div>
+
+    <!-- =====================================================
+         Panel 1: Final Grade Calculator
+         ===================================================== -->
+    <section class="panel" id="panel-final" role="tabpanel" aria-labelledby="tab-final">
+      <div class="result" id="final-result" aria-live="polite">
+        <div class="label" id="final-label">Final grade</div>
+        <div class="big" id="final-value">—</div>
+        <div class="letter" id="final-letter"></div>
+        <div class="detail" id="final-detail">Enter your grades and the assignment's weight.</div>
+      </div>
+
+      <div class="card">
+        <h2>Your current grades</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="fin-sum">Summative grade</label>
+            <div class="input-wrap"><input id="fin-sum" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="e.g. 88" /></div>
+            <p class="error" id="fin-sum-err"></p>
+          </div>
+          <div class="field">
+            <label for="fin-form">Formative grade</label>
+            <div class="input-wrap"><input id="fin-form" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="e.g. 90" /></div>
+            <p class="error" id="fin-form-err"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Final exam / assignment</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="fin-weight">Weight of final grade</label>
+            <div class="input-wrap"><input id="fin-weight" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="e.g. 20" /></div>
+            <p class="error" id="fin-weight-err"></p>
+          </div>
+          <div class="field">
+            <label for="fin-score">Score on it <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+            <div class="input-wrap"><input id="fin-score" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="e.g. 85" /></div>
+            <p class="error" id="fin-score-err"></p>
+          </div>
+        </div>
+        <p class="hint" style="margin:4px 0 0">Leave the score blank to see what you need for each letter grade.</p>
+      </div>
+
+      <div class="card" id="fin-needs-card" hidden>
+        <h2>Score needed on the final</h2>
+        <table>
+          <thead><tr><th>To finish with</th><th>You need</th></tr></thead>
+          <tbody id="fin-needs"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         Panel 2: Current Grade Calculator
+         ===================================================== -->
+    <section class="panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current" hidden>
+      <div class="result" id="cur-result" aria-live="polite">
+        <div class="label" id="cur-label">Needed on upcoming work</div>
+        <div class="big" id="cur-value">—</div>
+        <div class="letter" id="cur-letter"></div>
+        <div class="detail" id="cur-detail">Add your graded assignments to get started.</div>
+      </div>
+
+      <div class="card">
+        <div class="grid">
+          <div class="field">
+            <label for="target">Target grade</label>
+            <select id="target"></select>
+          </div>
+          <div class="field">
+            <span class="label-sm">Current grade</span>
+            <div id="cur-now" style="font-size:1.25rem;font-weight:700;padding:8px 0">—</div>
+          </div>
+        </div>
+        <p class="hint" id="cur-cats" style="margin:0"></p>
+      </div>
+
+      <!-- Upload -->
+      <div class="card">
+        <h2>Upload assignments</h2>
+        <p class="hint">Upload a CSV with columns <code>name, category, earned, possible</code>. Category is <code>summative</code> or <code>formative</code>. Leave <code>earned</code> blank for upcoming assignments.</p>
+        <div class="btn-row" style="margin-top:0">
+          <label class="btn" for="csv-file" style="display:inline-block">Upload CSV</label>
+          <input id="csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" hidden />
+        </div>
+        <details style="margin-top:12px">
+          <summary style="font-size:0.9rem">Show an example file</summary>
+          <pre id="csv-example" style="font-size:0.82rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;overflow-x:auto;margin:8px 0 0"></pre>
+          <p class="hint" style="margin:6px 0 0">Make this in Google Sheets or Excel, then use File → Download → CSV.</p>
+        </details>
+        <p class="import-msg" id="import-msg" aria-live="polite"></p>
+      </div>
+
+      <!-- Graded assignments -->
+      <div class="card">
+        <div class="card-head"><h2>Graded assignments</h2><span class="count" id="graded-count"></span></div>
+        <div class="rows" id="graded-rows"></div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="add-graded">+ Add assignment</button>
+          <button type="button" class="btn ghost" id="clear-graded">Clear all</button>
+        </div>
+      </div>
+
+      <!-- Upcoming assignments -->
+      <div class="card">
+        <div class="card-head"><h2>Upcoming assignments</h2><span class="count" id="upcoming-count"></span></div>
+        <div class="rows" id="upcoming-rows"></div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="add-upcoming">+ Add upcoming</button>
+          <button type="button" class="btn ghost" id="clear-upcoming">Clear all</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Shared: Category weights ===================== -->
+    <div class="card">
+      <h2>Category weights</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="sum-w">Summative weight</label>
+          <div class="input-wrap"><input id="sum-w" type="number" inputmode="decimal" min="0" max="100" step="any" value="70" /></div>
+          <p class="error" id="sum-w-err"></p>
+        </div>
+        <div class="field">
+          <label for="form-w">Formative weight</label>
+          <div class="input-wrap"><input id="form-w" type="number" inputmode="decimal" min="0" max="100" step="any" value="30" /></div>
+          <p class="error" id="form-w-err"></p>
+        </div>
+      </div>
+      <button type="button" class="btn" id="reset-weights">Reset to FCPS default (70/30)</button>
+    </div>
+
+    <!-- ===================== Grading scale reference ===================== -->
+    <div class="card">
+      <details>
+        <summary>Grading scale used</summary>
+        <table id="scale-table">
+          <thead><tr><th>Letter</th><th>Range</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
+    </div>
+  </main>
+
+  <footer>Unofficial tool. Weights and grading scale may vary; always check SIS/your teacher's syllabus.</footer>
+
+  <script>
+    /* =========================================================
+       CONFIG — edit these values to change the calculator.
+       ========================================================= */
+    const CONFIG = {
+      // Default category weights (percent). Must add up to 100.
+      defaultWeights: { summative: 70, formative: 30 },
+
+      // FCPS GRADING SCALE
+      // NOTE: Check this scale against the current FCPS grading handbook
+      // (Grading and Reporting policy) — it can change between school years.
+      // Each entry: letter, minimum percent, and a color group (A/B/C/D/F).
+      // Keep sorted high → low.
+      gradingScale: [
+        { letter: "A",  min: 93, group: "A" },
+        { letter: "A-", min: 90, group: "A" },
+        { letter: "B+", min: 87, group: "B" },
+        { letter: "B",  min: 83, group: "B" },
+        { letter: "B-", min: 80, group: "B" },
+        { letter: "C+", min: 77, group: "C" },
+        { letter: "C",  min: 73, group: "C" },
+        { letter: "C-", min: 70, group: "C" },
+        { letter: "D+", min: 67, group: "D" },
+        { letter: "D",  min: 64, group: "D" },
+        { letter: "F",  min: 0,  group: "F" },
+      ],
+
+      // Default target letter on the Current Grade Calculator tab.
+      defaultTarget: "A-",
+
+      // Key used to remember entered assignments in this browser only.
+      storageKey: "fcps-grade-calc-v2",
+    };
+
+    /* =========================================================
+       Pure math helpers (no DOM) — easy to test.
+       ========================================================= */
+
+    /** Round to 2 decimals (avoids floating-point artifacts like 88.6000001). */
+    function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+
+    /** Overall = S × Ws/100 + F × Wf/100 */
+    function weightedGrade(sumAvg, formAvg, sumW, formW) {
+      return (sumAvg * sumW) / 100 + (formAvg * formW) / 100;
+    }
+
+    /** Final grade after a final exam/assignment worth `finalW` % of the grade. */
+    function finalGrade(current, finalScore, finalW) {
+      return (current * (100 - finalW)) / 100 + (finalScore * finalW) / 100;
+    }
+
+    /** Score needed on the final to finish with `target`. null if weight is 0. */
+    function finalScoreNeeded(current, target, finalW) {
+      if (finalW === 0) return null;
+      return (target - (current * (100 - finalW)) / 100) / (finalW / 100);
+    }
+
+    /** Letter grade for a percent (rounded to 2 decimals; 92.99 → A-). */
+    function letterFor(percent) {
+      const p = round2(percent);
+      return CONFIG.gradingScale.find((g) => p >= g.min) ||
+             CONFIG.gradingScale[CONFIG.gradingScale.length - 1];
+    }
+
+    /**
+     * Grade from assignment lists.
+     *   graded:   [{ cat: "S"|"F", earned, possible }]
+     *   upcoming: [{ cat: "S"|"F", possible }]
+     * Category % = total points earned / total points possible.
+     * If a category has no assignments, its weight goes to the other category.
+     *
+     * Returns:
+     *   current        — grade from graded work only (null if none)
+     *   cats           — per-category current %
+     *   gradeAt(x)     — overall grade if you score fraction x (0–1) on ALL upcoming work
+     *   needed(target) — fraction x needed to reach target (null if no upcoming)
+     */
+    function assignmentGrade(graded, upcoming, weights) {
+      const t = { S: { e: 0, p: 0, u: 0 }, F: { e: 0, p: 0, u: 0 } };
+      graded.forEach((a) => { t[a.cat].e += a.earned; t[a.cat].p += a.possible; });
+      upcoming.forEach((a) => { t[a.cat].u += a.possible; });
+      const w = { S: weights.summative, F: weights.formative };
+
+      // Current grade: only categories with graded work count.
+      const curCats = ["S", "F"].filter((c) => t[c].p > 0);
+      const curW = curCats.reduce((s, c) => s + w[c], 0);
+      const cats = {};
+      curCats.forEach((c) => { cats[c] = (t[c].e / t[c].p) * 100; });
+      const current = curCats.length && curW > 0
+        ? curCats.reduce((s, c) => s + w[c] * cats[c], 0) / curW
+        : null;
+
+      // Future grade is linear in x:  G(x) = A + B·x
+      const futCats = ["S", "F"].filter((c) => t[c].p + t[c].u > 0);
+      const futW = futCats.reduce((s, c) => s + w[c], 0);
+      let A = 0, B = 0;
+      if (futW > 0) {
+        futCats.forEach((c) => {
+          const total = t[c].p + t[c].u;
+          A += (w[c] * (t[c].e / total) * 100) / futW;
+          B += (w[c] * (t[c].u / total) * 100) / futW;
+        });
+      }
+      return {
+        current, cats,
+        hasUpcoming: B > 0,
+        gradeAt: (x) => A + B * x,
+        needed: (target) => (B > 0 ? (target - A) / B : null),
+      };
+    }
+
+    /* =========================================================
+       DOM helpers + validation
+       ========================================================= */
+    const $ = (id) => document.getElementById(id);
+
+    /**
+     * Reads a 0–100 percent input.
+     * Returns { state: "empty" | "invalid" | "ok", value } and shows/clears
+     * the inline error message under the field.
+     */
+    function readPercent(id) {
+      const input = $(id);
+      const field = input.closest(".field");
+      const err = $(id + "-err");
+      const raw = input.value.trim();
+      let state = "ok", msg = "";
+      if (raw === "" && !input.validity.badInput) {
+        state = "empty";
+      } else {
+        const v = Number(raw);
+        if (raw === "" || !Number.isFinite(v)) { state = "invalid"; msg = "Enter a number."; }
+        else if (v < 0)   { state = "invalid"; msg = "Can't be below 0."; }
+        else if (v > 100) { state = "invalid"; msg = "Can't be above 100."; }
+      }
+      field.classList.toggle("invalid", state === "invalid");
+      if (err) err.textContent = msg;
+      return { state, value: state === "ok" ? Number(raw) : null };
+    }
+
+    function setResultClass(el, group) {
+      el.classList.remove("grade-A", "grade-B", "grade-C", "grade-D", "grade-F");
+      if (group) el.classList.add("grade-" + group);
+    }
+
+    /** Shows a "—" placeholder in a result box. */
+    function showPlaceholder(prefix, message) {
+      setResultClass($(prefix + "-result"), null);
+      $(prefix + "-value").textContent = "—";
+      $(prefix + "-letter").textContent = "";
+      $(prefix + "-detail").textContent = message;
+    }
+
+    /** Shows a result value + letter with the matching color. */
+    function showResult(prefix, label, value, letter, group, detail) {
+      $(prefix + "-label").textContent = label;
+      setResultClass($(prefix + "-result"), group);
+      $(prefix + "-value").textContent = value;
+      $(prefix + "-letter").textContent = letter;
+      $(prefix + "-detail").textContent = detail;
+    }
+
+    const fmt = (n) => round2(n).toFixed(2) + "%";
+    const fmtPts = (n) => String(round2(n));
+
+    /* =========================================================
+       Category weights (shared by both tabs)
+       ========================================================= */
+    function syncWeight(editedId, otherId) {
+      const r = readPercent(editedId);
+      if (r.state === "ok") {
+        $(otherId).value = round2(100 - r.value);
+        readPercent(otherId);
+      }
+      updateAll();
+    }
+
+    /** Returns { ok, summative, formative } or { ok: false, msg } */
+    function readWeights() {
+      const s = readPercent("sum-w"), f = readPercent("form-w");
+      if (s.state === "invalid" || f.state === "invalid") return { ok: false, msg: "Fix the category weights to see results." };
+      if (s.state === "empty" || f.state === "empty") return { ok: false, msg: "Enter both category weights." };
+      return { ok: true, summative: s.value, formative: f.value };
+    }
+
+    /* =========================================================
+       Panel 1: Final Grade Calculator
+       ========================================================= */
+    function updateFinal() {
+      const S = readPercent("fin-sum");
+      const F = readPercent("fin-form");
+      const W = readPercent("fin-weight");
+      const X = readPercent("fin-score");
+      const wts = readWeights();
+      const needs = $("fin-needs");
+      needs.innerHTML = "";
+      $("fin-needs-card").hidden = true;
+      $("final-label").textContent = "Final grade";
+
+      const required = [S, F, W];
+      if ([...required, X].some((r) => r.state === "invalid")) {
+        return showPlaceholder("final", "Fix the highlighted field to see your grade.");
+      }
+      if (!wts.ok) return showPlaceholder("final", wts.msg);
+      if (required.some((r) => r.state === "empty")) {
+        return showPlaceholder("final", "Enter your grades and the assignment's weight.");
+      }
+
+      const current = weightedGrade(S.value, F.value, wts.summative, wts.formative);
+      const cur = letterFor(current);
+
+      if (X.state === "ok") {
+        // Score entered → show the resulting final grade
+        const fin = finalGrade(current, X.value, W.value);
+        const g = letterFor(fin);
+        showResult("final", "Final grade", fmt(fin), g.letter, g.group,
+          `Your current grade of ${fmt(current)} (${cur.letter}) counts for ${round2(100 - W.value)}%, ` +
+          `and your ${fmt(X.value)} on the final counts for ${round2(W.value)}%.`);
+      } else {
+        // No score yet → show current grade
+        showResult("final", "Current grade (before the final)", fmt(current), cur.letter, cur.group,
+          "Enter your score on the final to see your final grade.");
+      }
+
+      // Table: score needed on the final for each letter grade
+      $("fin-needs-card").hidden = false;
+      CONFIG.gradingScale.filter((g) => g.letter !== "F").forEach((g) => {
+        const n = finalScoreNeeded(current, g.min, W.value);
+        let text, muted = false;
+        if (n === null) { const ok = round2(current) >= g.min; text = ok ? "Already there" : "Not possible"; muted = !ok; }
+        else if (round2(n) > 100) { text = "Not possible"; muted = true; }
+        else if (round2(n) <= 0) { text = "Guaranteed"; }
+        else { text = fmt(n); }
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${g.letter} (${g.min}%+)</td><td${muted ? ' class="muted"' : ""}>${text}</td>`;
+        needs.appendChild(tr);
+      });
+    }
+
+    /* =========================================================
+       Panel 2: Current Grade Calculator — assignment state
+       ========================================================= */
+    let state = { graded: [], upcoming: [], target: CONFIG.defaultTarget };
+    let nextId = 1;
+
+    // Remembers entered assignments in this browser only (optional convenience).
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(CONFIG.storageKey) || "null");
+        if (saved && Array.isArray(saved.graded) && Array.isArray(saved.upcoming)) {
+          state = { graded: saved.graded, upcoming: saved.upcoming, target: saved.target || CONFIG.defaultTarget };
+          [...state.graded, ...state.upcoming].forEach((a) => { a.id = nextId++; });
+        }
+      } catch (e) { /* storage unavailable — start fresh */ }
+    }
+    function saveState() {
+      try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    }
+
+    const newGraded = (o = {}) => ({ id: nextId++, name: o.name || "", cat: o.cat || "S", earned: o.earned ?? "", possible: o.possible ?? "100" });
+    const newUpcoming = (o = {}) => ({ id: nextId++, name: o.name || "", cat: o.cat || "S", possible: o.possible ?? "100" });
+
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    /** Builds one editable assignment row. */
+    function rowHTML(a, kind) {
+      const catSel = `<select data-k="cat" aria-label="Category">
+          <option value="S"${a.cat === "S" ? " selected" : ""}>Summative</option>
+          <option value="F"${a.cat === "F" ? " selected" : ""}>Formative</option></select>`;
+      const earned = kind === "graded"
+        ? `<div class="r-earned"><small>Earned</small><input data-k="earned" type="number" inputmode="decimal" min="0" step="any" value="${esc(a.earned)}" aria-label="Points earned" /></div>`
+        : "";
+      return `<div class="row ${kind}" data-id="${a.id}">
+          <input class="r-name" data-k="name" type="text" placeholder="${kind === "graded" ? "Assignment name" : "Upcoming assignment"}" value="${esc(a.name)}" aria-label="Name" />
+          <div class="r-cat"><small>Category</small>${catSel}</div>
+          ${earned}
+          <div class="r-possible"><small>Out of</small><input data-k="possible" type="number" inputmode="decimal" min="0" step="any" value="${esc(a.possible)}" aria-label="Points possible" /></div>
+          <button type="button" class="del r-del" aria-label="Remove">×</button>
+          ${kind === "upcoming" ? '<div class="r-need"></div>' : ""}
+        </div>`;
+    }
+
+    function renderRows() {
+      $("graded-rows").innerHTML = state.graded.length
+        ? state.graded.map((a) => rowHTML(a, "graded")).join("")
+        : '<p class="empty-note">No graded assignments yet.</p>';
+      $("upcoming-rows").innerHTML = state.upcoming.length
+        ? state.upcoming.map((a) => rowHTML(a, "upcoming")).join("")
+        : '<p class="empty-note">No upcoming assignments yet.</p>';
+      updateCurrent();
+    }
+
+    /** Validates rows, highlights bad cells, returns clean numeric lists. */
+    function collectAssignments() {
+      let bad = 0;
+      const num = (v) => (String(v).trim() === "" ? NaN : Number(v));
+      const mark = (kind, id, key, isBad) => {
+        const el = document.querySelector(`#${kind}-rows .row[data-id="${id}"] [data-k="${key}"]`);
+        if (el) el.classList.toggle("invalid", isBad);
+      };
+
+      const graded = [];
+      state.graded.forEach((a) => {
+        const e = num(a.earned), p = num(a.possible);
+        const blank = String(a.earned).trim() === "";
+        const eBad = !blank && !(e >= 0);
+        const pBad = !(p > 0);
+        mark("graded", a.id, "earned", eBad);
+        mark("graded", a.id, "possible", !blank && pBad);
+        if (blank) return;                 // unfinished row — skip quietly
+        if (eBad || pBad) { bad++; return; }
+        graded.push({ cat: a.cat, earned: e, possible: p });
+      });
+
+      const upcoming = [];
+      state.upcoming.forEach((a) => {
+        const p = num(a.possible);
+        const pBad = String(a.possible).trim() !== "" && !(p > 0);
+        mark("upcoming", a.id, "possible", pBad);
+        if (pBad) { bad++; return; }
+        if (p > 0) upcoming.push({ id: a.id, cat: a.cat, possible: p });
+      });
+      return { graded, upcoming, bad };
+    }
+
+    /* =========================================================
+       Panel 2: calculation + display
+       ========================================================= */
+    function updateCurrent() {
+      const { graded, upcoming, bad } = collectAssignments();
+      const wts = readWeights();
+      const target = CONFIG.gradingScale.find((g) => g.letter === state.target) || CONFIG.gradingScale[0];
+      document.querySelectorAll("#upcoming-rows .r-need").forEach((el) => (el.textContent = ""));
+      $("graded-count").textContent = graded.length ? `${graded.length} counted` : "";
+      $("upcoming-count").textContent = upcoming.length ? `${upcoming.length} counted` : "";
+      $("cur-label").textContent = `Needed on upcoming work for ${target.letter}`;
+
+      if (!wts.ok) { $("cur-now").textContent = "—"; $("cur-cats").textContent = ""; return showPlaceholder("cur", wts.msg); }
+
+      const r = assignmentGrade(graded, upcoming, wts);
+      const badNote = bad ? ` (${bad} row${bad > 1 ? "s" : ""} with errors not counted.)` : "";
+
+      // Current grade line
+      if (r.current === null) {
+        $("cur-now").textContent = "—";
+        $("cur-cats").textContent = "";
+      } else {
+        $("cur-now").textContent = `${fmt(r.current)} ${letterFor(r.current).letter}`;
+        const parts = [];
+        if (r.cats.S !== undefined) parts.push(`Summative ${fmt(r.cats.S)}`);
+        if (r.cats.F !== undefined) parts.push(`Formative ${fmt(r.cats.F)}`);
+        $("cur-cats").textContent = parts.join(" · ") +
+          (parts.length === 1 ? " (only one category so far, so it counts for your whole grade)" : "");
+      }
+
+      // No upcoming work → just report the current grade vs target
+      if (!r.hasUpcoming) {
+        if (r.current === null) return showPlaceholder("cur", "Add your graded assignments to get started." + badNote);
+        const g = letterFor(r.current);
+        const met = round2(r.current) >= target.min;
+        return showResult("cur", "Current grade", fmt(r.current), g.letter, g.group,
+          (met ? `You're at or above a ${target.letter} (${target.min}%).` : `You're below a ${target.letter} (${target.min}%).`) +
+          " Add upcoming assignments to see what you need on them." + badNote);
+      }
+
+      // Upcoming work exists → average score needed on all of it
+      const x = r.needed(target.min);
+      const pct = round2(x * 100);
+      const label = `Needed on upcoming work for ${target.letter}`;
+
+      if (pct > 100) {
+        const best = r.gradeAt(1);
+        return showResult("cur", label, "Over 100%", "", "F",
+          `You'd need ${fmt(pct)} on everything upcoming, so a ${target.letter} isn't reachable with these assignments. ` +
+          `With 100% on all of them you'd finish at ${fmt(best)} (${letterFor(best).letter}). Try a lower target or ask your teacher about other options.` + badNote);
+      }
+      if (pct <= 0) {
+        const worst = r.gradeAt(0);
+        return showResult("cur", label, "Any score", "", "A",
+          `Even with 0% on all upcoming work you'd stay at ${fmt(worst)} (${letterFor(worst).letter}). Your ${target.letter} is locked in!` + badNote);
+      }
+
+      showResult("cur", label, fmt(pct), "", letterFor(pct).group,
+        `Average at least ${fmt(pct)} on your ${upcoming.length} upcoming assignment${upcoming.length > 1 ? "s" : ""} ` +
+        `to finish with ${target.min}%+ (${target.letter}).` + badNote);
+
+      // Points needed on each upcoming assignment (rounded up to 0.01)
+      upcoming.forEach((u) => {
+        const el = document.querySelector(`#upcoming-rows .row[data-id="${u.id}"] .r-need`);
+        if (el) el.textContent = `Need about ${fmtPts(Math.ceil(round2(x * u.possible * 100)) / 100)} / ${fmtPts(u.possible)} pts`;
+      });
+    }
+
+    /* =========================================================
+       CSV upload
+       Columns: name, category, earned, possible
+       - category: anything starting with "s" = summative, "f" = formative
+       - earned blank → upcoming assignment
+       - possible blank → 100
+       Tab-separated text (copied from a spreadsheet) also works.
+       ========================================================= */
+    function parseCSVLine(line, delim) {
+      const out = []; let cur = "", q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (q) {
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') q = false;
+          else cur += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { out.push(cur); cur = ""; }
+        else cur += ch;
+      }
+      out.push(cur);
+      return out.map((s) => s.trim());
+    }
+
+    function importText(text) {
+      const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+      const delim = lines.some((l) => l.includes("\t")) ? "\t" : ",";
+      let g = 0, u = 0; const skipped = [];
+      lines.forEach((line, i) => {
+        const [name = "", catRaw = "", earnedRaw = "", possibleRaw = ""] = parseCSVLine(line, delim);
+        const cat = /^s/i.test(catRaw) ? "S" : /^f/i.test(catRaw) ? "F" : null;
+        const earned = earnedRaw.replace("%", "");
+        const possible = possibleRaw.replace("%", "") || "100";
+        if (i === 0 && !cat && /name|assignment/i.test(name)) return; // header row
+        if (!cat || !(Number(possible) > 0) || (earned !== "" && !(Number(earned) >= 0))) {
+          skipped.push(i + 1); return;
+        }
+        if (earned === "") { state.upcoming.push(newUpcoming({ name, cat, possible })); u++; }
+        else { state.graded.push(newGraded({ name, cat, earned, possible })); g++; }
+      });
+      const msg = $("import-msg");
+      msg.classList.toggle("bad", g + u === 0);
+      msg.textContent = g + u === 0
+        ? "No assignments found. Check the file matches the template."
+        : `Imported ${g} graded and ${u} upcoming assignment${g + u === 1 ? "" : "s"}.` +
+          (skipped.length ? ` Skipped line${skipped.length > 1 ? "s" : ""} ${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? "…" : ""} (check the category and numbers).` : "");
+      saveState();
+      renderRows();
+    }
+
+    const EXAMPLE_CSV = "name,category,earned,possible\n" +
+        "Unit 1 Test,summative,88,100\n" +
+        "Lab Report,summative,45,50\n" +
+        "Homework 1,formative,10,10\n" +
+        "Quiz 1,formative,18,20\n" +
+        "Unit 2 Test,summative,,100\n" +
+        "Homework 2,formative,,10";
+
+    /* =========================================================
+       Setup: scale table, tabs, target select, event listeners
+       ========================================================= */
+    function renderScaleTable() {
+      const body = document.querySelector("#scale-table tbody");
+      CONFIG.gradingScale.forEach((g, i) => {
+        const prev = CONFIG.gradingScale[i - 1];
+        const range = i === 0 ? `${g.min}–100` : g.min === 0 ? `Below ${prev.min}` : `${g.min}–${prev.min - 1}`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${g.letter}</td><td>${range}</td>`;
+        body.appendChild(tr);
+      });
+    }
+
+    function setupTabs() {
+      const tabs = document.querySelectorAll(".tab");
+      tabs.forEach((tab) => tab.addEventListener("click", () => {
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.setAttribute("aria-selected", String(active));
+          $(t.getAttribute("aria-controls")).hidden = !active;
+        });
+      }));
+    }
+
+    function setupTargetSelect() {
+      const sel = $("target");
+      // Every letter from A down to D (F isn't a target)
+      CONFIG.gradingScale.filter((g) => g.letter !== "F").forEach((g) => {
+        const o = document.createElement("option");
+        o.value = g.letter; o.textContent = `${g.letter} (${g.min}%+)`;
+        sel.appendChild(o);
+      });
+      sel.value = state.target;
+      if (!sel.value) { sel.value = CONFIG.defaultTarget; state.target = CONFIG.defaultTarget; }
+      sel.addEventListener("change", () => { state.target = sel.value; saveState(); updateCurrent(); });
+    }
+
+    /** One delegated listener per list: edits update state without re-rendering (keeps focus). */
+    function setupRowEvents(kind) {
+      const container = $(kind + "-rows");
+      const onEdit = (e) => {
+        const key = e.target.dataset.k; if (!key) return;
+        const id = Number(e.target.closest(".row").dataset.id);
+        const item = state[kind].find((a) => a.id === id); if (!item) return;
+        item[key] = e.target.value;
+        saveState(); updateCurrent();
+      };
+      container.addEventListener("input", onEdit);
+      container.addEventListener("change", onEdit);
+      container.addEventListener("click", (e) => {
+        if (!e.target.classList.contains("del")) return;
+        const id = Number(e.target.closest(".row").dataset.id);
+        state[kind] = state[kind].filter((a) => a.id !== id);
+        saveState(); renderRows();
+      });
+    }
+
+    function addRow(kind) {
+      state[kind].push(kind === "graded" ? newGraded() : newUpcoming());
+      saveState(); renderRows();
+      const names = document.querySelectorAll(`#${kind}-rows .r-name`);
+      names[names.length - 1].focus();
+    }
+
+    function clearRows(kind, label) {
+      if (state[kind].length && !confirm(`Remove all ${label} assignments?`)) return;
+      state[kind] = []; saveState(); renderRows();
+    }
+
+    function updateAll() { updateFinal(); updateCurrent(); }
+
+    function init() {
+      $("sum-w").value = CONFIG.defaultWeights.summative;
+      $("form-w").value = CONFIG.defaultWeights.formative;
+
+      loadState();
+      if (!state.graded.length && !state.upcoming.length) {
+        state.graded.push(newGraded());       // one empty starter row each
+        state.upcoming.push(newUpcoming());
+      }
+
+      ["fin-sum", "fin-form", "fin-weight", "fin-score"].forEach((id) => $(id).addEventListener("input", updateFinal));
+      $("sum-w").addEventListener("input", () => syncWeight("sum-w", "form-w"));
+      $("form-w").addEventListener("input", () => syncWeight("form-w", "sum-w"));
+      $("reset-weights").addEventListener("click", () => {
+        $("sum-w").value = CONFIG.defaultWeights.summative;
+        $("form-w").value = CONFIG.defaultWeights.formative;
+        updateAll();
+      });
+
+      $("add-graded").addEventListener("click", () => addRow("graded"));
+      $("add-upcoming").addEventListener("click", () => addRow("upcoming"));
+      $("clear-graded").addEventListener("click", () => clearRows("graded", "graded"));
+      $("clear-upcoming").addEventListener("click", () => clearRows("upcoming", "upcoming"));
+
+      $("csv-file").addEventListener("change", (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        // Drop empty starter rows before importing
+        state.graded = state.graded.filter((a) => String(a.earned).trim() !== "" || a.name);
+        state.upcoming = state.upcoming.filter((a) => a.name);
+        file.text().then(importText).catch(() => {
+          $("import-msg").classList.add("bad");
+          $("import-msg").textContent = "Couldn't read that file. Try saving it as .csv.";
+        });
+        e.target.value = ""; // allow re-uploading the same file
+      });
+      $("csv-example").textContent = EXAMPLE_CSV;
+
+      setupRowEvents("graded");
+      setupRowEvents("upcoming");
+      setupTargetSelect();
+      renderScaleTable();
+      setupTabs();
+      renderRows();
+      updateFinal();
+    }
+
+    init();
+  </script>
+</body>
+</html>
